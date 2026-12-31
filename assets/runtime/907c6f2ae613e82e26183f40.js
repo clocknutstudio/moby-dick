@@ -98,6 +98,12 @@ const mediaWindow=(()=>{
  }
  return {plan,trim,decode};
 })();
+const volumeNames=[['初雪之约','A Winter Promise'],['晴海之夏','A Summer at Sea'],['解绳之后','After the Rope Is Untied'],['风暴之夜','A Night of Storms'],['深海之歌','A Song of the Deep']];
+const preferenceValues={
+ lang:[0,1],bilingual:[false,true],sound:[false,true],bgm:[false,true],fx:[false,true],voice:[false,true],
+ large:[false,true],pace:[1,1.5,.65],overlay:[false,true],transparency:[0,5,10,15,20,25,30,35,40,45,50]
+};
+
 /* Route by stable event ids. No language or DOM state participates in navigation. */
 function createBook(parts) {
   const events=new Map(), blocks=new Map(), menus={}, scenes=new Map(), chapters=[],legacy={};
@@ -177,17 +183,15 @@ function createBook(parts) {
     return t?point(t,f):null;
   }
   // A missing or invalid earlier selection returns to the question, with later flags discarded.
-  // The inherited destination is not a fifth question in the sequel.
-  function restoreFlags(chapter,from){
+  function restoreFlags(chapter){
     const flags=Object.assign({},...chapters.slice(0,chapter+1).map(c=>c.initial));
-    if(['C01','E01'].includes(chapters[0].entry))flags.home=from?.home??null;
     return flags;
   }
   function migrate(pos){
     if(!pos)return null;
     const p=get(legacy[pos.id]||pos.id);
     if(!p)return null;
-    const flags=restoreFlags(p.chapter,pos.flags);
+    const flags=restoreFlags(p.chapter);
     for(const k of Object.keys(flags))flags[k]=pos.flags?.[k]??null;
     return point(p,flags)
   }
@@ -197,13 +201,15 @@ function createBook(parts) {
     if(!p||pos.version!==chapters[p.chapter].schema)return start();
     const f=pos.flags||{};
     for(const [i,q] of checks.entries()){
+      // Older saves can start mid-novel. Their missing prior chapters are never invented.
+      if(q.chapter<firstIn(bankOf(p.chapter)))continue;
       if(q.chapter>p.chapter||beforeMenu.get(q.id).has(p.block))break;
       if(q.scene===p.scene&&q.block===p.block&&p.order<=q.order)break;
       if(q.chapter===p.chapter&&q.scene>p.scene)break;
       const m=q.menu,v=f[m.state];
       const ok=m.options.some(o=>o.key===v);
       if(!ok){
-        const fixed=restoreFlags(q.chapter,f);
+        const fixed=restoreFlags(q.chapter);
         for(const c of checks.slice(0,i))fixed[c.menu.state]=f[c.menu.state];
         return point(q,fixed);
       }
@@ -317,7 +323,7 @@ function createPageEffects(bank,getContext,enabled,fallback){
 // A single media element owns the music timeline. The two halves of a
 // change share its fade budget. No second song can be audible underneath it.
 function createSound(element,media,score,prefs){
- let ctx,asleep=false,blocked=shelf||!voyage||!!voyage.lookup,finished=false,playedResults=false;
+ let ctx,asleep=false,blocked=true,finished=false,playedResults=false;
  let cue=null,cueKey='',serial=0,frame=0,duckTimer=0,duck=false;
  const active=new Set();
  const foreground=()=>!document.hidden&&!asleep;
@@ -572,193 +578,250 @@ function createVoice(clips,prefs,panel){
  };
 }
 
-// With file:// each volume can have a separate origin. Only transfer finite
-// settings and home enums. Never put save data, prose or a path in a fragment.
-const partNumber=content.volume||1,summer=partNumber===2,third=partNumber>=3,sequel=partNumber>1;
-const trilogy=content.trilogy===true||third||!!images.cover3;
-const volumeNames=[['初雪之约','A Winter Promise'],['晴海之夏','A Summer at Sea'],['解绳之后','After the Rope Is Untied'],['风暴之夜','A Night of Storms'],['深海之歌','A Song of the Deep']];
-const volumes=[
- {label:['第一部','Part I'],image:'cover',chapter:['序章 · 初雪之约　/　第一章 · 裴廓德号　/　第二章 · 象牙船长','Prologue · A Winter Promise   /   I · The Pequod   /   II · The Ivory Captain']},
- {label:['第二部','Part II'],image:'cover2',chapter:['第三章 · 海上的日子　/　第四章 · 第一次捕鲸','Chapter III · Days at Sea   /   Chapter IV · The First Hunt']},
- {label:['第三部','Part III'],image:'cover3',chapter:['第五章 · 月下的幽灵　/　第六章 · 同一根绳','Chapter V · The Spirit-Spout   /   Chapter VI · The Monkey-Rope']}
-,{label:['第四部','Part IV'],image:'cover4',chapter:['第七章 · 魁魁格的棺材　/　第八章 · 暴风雨','Chapter VII · Queequeg’s Coffin   /   Chapter VIII · The Tempest']},
- {label:['第五部','Part V'],image:'cover5',chapter:['第九章 · 最后的三天　/　终章 · 只有我逃脱','Chapter IX · The Last Three Days   /   Finale · I Only Am Escaped']}
-];
-const currentVolume=volumes[partNumber-1];
+// The complete novel owns one new namespace. All earlier keys are read-only.
+const NS='whale.winter.v1.',scratch=new Map(),oldData=new Map();
+let temporary=false;
 const validHome=h=>['A','B','C'].includes(h);
-const preferenceValues={
- lang:[0,1],bilingual:[false,true],sound:[false,true],bgm:[false,true],fx:[false,true],voice:[false,true],
- large:[false,true],pace:[1,1.5,.65],overlay:[false,true],transparency:[0,5,10,15,20,25,30,35,40,45,50]
-};
-const seriesPrefsKey='whale.series.v1.prefs',homesKey='whale.series.v1.destinations';
-const partKey=n=>'whale.part'+n+'.v1.';
-const sourceVolumes=[1,2,3,4],priorVolumes=sourceVolumes.filter(n=>n<partNumber);
-const earlier=n=>sourceVolumes.includes(n);
-function receiveVoyage(){
- if(!content.series||!location.hash.startsWith('#voyage='))return null;
- const query=new URLSearchParams(location.hash.slice(1));
- const codes=query.get('voyage').split('.');
- const fields=Object.entries(preferenceValues);
- if(codes.length!==fields.length)return null;
- const settings={};
- for(const [i,[field,values]] of fields.entries()){
-  if(!/^\d{1,2}$/.test(codes[i])||!Object.hasOwn(values,codes[i]))return null;
-  settings[field]=values[codes[i]];
- }
- try{history.replaceState(null,'',location.href.split('#')[0])}catch{}
- const homes={};
- for(const n of sourceVolumes){
-  const code=query.get('from'+n)??(n===1?query.get('home'):null);
-  if(validHome(code))homes[n]=code;
- }
- const recent=Number(query.get('recent')),lookup=Number(query.get('lookup')),checked=Number(query.get('checked'));
- const returning=Number(query.get('returnTo')||3);
- return {settings,homes,memories:query.get('gallery')==='1',recent:earlier(recent)?recent:0,
-  lookup:lookup===partNumber&&returning>partNumber&&[3,4,5].includes(returning)?returning:0,
-  checked:third&&priorVolumes.includes(checked)?checked:0};
-}
-const voyage=receiveVoyage();
-function stored(key){
+const bankOf=chapter=>Math.max(1,Math.ceil(chapter/2));
+const firstIn=n=>n===1?0:n*2-1;
+const oldNS=n=>'whale.part'+n+'.v1.';
+const oldNames=['auto','1','2','3'];
+function local(key){
  try{return JSON.parse(localStorage.getItem(key))}catch{return null}
 }
+function legacy(key){return oldData.get(key)??local(key)}
+function write(key,value){
+ const bytes=JSON.stringify(value);
+ try{localStorage.setItem(NS+key,bytes);scratch.delete(key)}
+ catch{
+  scratch.set(key,bytes);
+  if(!temporary){temporary=true;message(T('存储空间不足，进度暂存在本窗口内','Storage unavailable. Saves last for this session only.'))}
+ }
+}
+// Deduplicate the history's flag sets. Even the last autosave is small, and
+// ID-based decoding preserves the original grouped pages and non-numeric cuts.
+function compact(s){
+ const table=[],track=[],seen=new Map();
+ for(const x of s.history){
+  const value=JSON.stringify(x.flags);
+  if(!seen.has(value)){seen.set(value,table.length);table.push(x.flags)}
+  track.push([x.id,seen.get(value)]);
+ }
+ const {history,...rest}=s;
+ return {...rest,table,track};
+}
+function expand(s){
+ if(!s||!Array.isArray(s.track)||!Array.isArray(s.table))return s;
+ const history=s.track.map(([id,n])=>({id,flags:s.table[n]}));
+ return {...s,history};
+}
+function oldRecord(n,key){
+ const s=legacy(oldNS(n)+key);
+ if(s?.format!==1)return null;
+ const p=book.migrate(s.pos);
+ if(!p||bankOf(p.chapter)!==n||n>1&&!validHome(p.flags.home))return null;
+ return s;
+}
+function previousSaves(){
+ const rows=[];
+ for(let n=1;n<=5;n++)for(const k of oldNames){
+  const s=oldRecord(n,k);
+  if(s)rows.push({n,k,s});
+ }
+ return rows.sort((a,b)=>(Number(b.s.savedAt)||0)-(Number(a.s.savedAt)||0));
+}
+function currentValue(key){
+ if(scratch.has(key))return JSON.parse(scratch.get(key));
+ return local(NS+key);
+}
+function read(key){
+ const value=currentValue(key);
+ if(key==='gallery'){
+  const all=new Set(Array.isArray(value)?value:[]);
+  for(let n=1;n<=5;n++){
+   const pics=legacy(oldNS(n)+'gallery');
+   if(Array.isArray(pics))for(const pic of pics)if(content.cg.includes(pic))all.add(pic);
+  }
+  return [...all];
+ }
+ if(value!=null)return expand(value);
+ if(key==='auto')return previousSaves().find(x=>x.k==='auto')?.s;
+ const chapter=keys.indexOf(key);
+ return chapter<0?null:oldRecord(bankOf(chapter),key);
+}
 function startingPreferences(){
- return voyage?.settings||(content.series&&stored(seriesPrefsKey))||read('prefs');
+ const prior=legacy('whale.series.v1.prefs')||legacy(oldNS(1)+'prefs')||{};
+ const values={...(currentValue('prefs')||prior)};
+ const oldShade=String(values.transparency).trim();
+ if(/^(?:0|5|[1-4][05]|50)%?$/.test(oldShade))values.transparency=parseInt(oldShade,10);
+ return Object.fromEntries(Object.entries(preferenceValues).filter(([key,list])=>list.includes(values[key])).map(([k])=>[k,values[k]]));
 }
-function previousHome(n){
- if(!earlier(n))return null;
- const slots=['auto','part'+n+'_complete','chapter'+(2*n-1)+'_complete','1','2','3','part'+n+'_complete.first'];
- let found=null;
- for(const slot of slots){
-  const saved=n===partNumber?read(slot):stored(partKey(n)+slot);
-  if(saved?.format!==1||!validHome(saved.pos?.flags?.home))continue;
-  const time=Number(saved.savedAt)||0;
-  if(!found||time>found.time)found={home:saved.pos.flags.home,time};
+async function restoreLibrary(){
+ for(const key of read('gallery'))unlocked.add(key);
+ if(scene!=='title')return;
+ if(!currentValue('prefs')){
+  Object.assign(prefs,startingPreferences());pref();sound.sync();
  }
- return found;
+ drawTitle();
+ if(view==='load')slots(false);
+ if(view==='gallery')gallery();
+ if(view==='settings')paintSettings();
 }
-let destinations={},recentDestination=0,lastPlayed=0;
-function rememberDestination(value){
- if(earlier(partNumber)&&validHome(value)){
-  destinations[partNumber]=value;lastPlayed=recentDestination=partNumber;
+function snapshot(){
+ return {format:1,complete:scene==='end',pos,history:trail,savedAt:Date.now(),
+  wood:pos.flags.home?{home:pos.flags.home,art:'INB06'+pos.flags.home}:null};
+}
+function autoSave(){
+ if(!pos||replay)return;
+ const s=snapshot();
+ if(scene==='end'){
+  const key=keys[pos.chapter];
+  // Only the current chapter is needed for the last-scene replay.
+  const log=compact({...s,history:s.history.filter(p=>p.chapter===pos.chapter)});
+  if(!read(key+'.first')&&!legacy(oldNS(partNumber)+key+'.first'))write(key+'.first',log);
+  write(key,log);
  }
+ write('auto',compact(s));
 }
-function collectHomes(remember=false){
- const local=stored(homesKey);
- const found={};
- let latest=0,time=-1;
- for(const n of sourceVolumes){
-  const record=previousHome(n);
-  if(record&&record.time>time){latest=n;time=record.time}
-  const code=record?.home??voyage?.homes[n]??destinations[n]??local?.[n];
-  if(validHome(code)&&!(voyage?.checked===n&&!voyage.homes[n]))found[n]=code;
+function slots(save){
+ function entry(s,label,command,disabled){
+  const p=book.get(book.migrate(s?.pos)?.id);
+  return '<button class="entry" data-cmd="'+command+'" '+(disabled&&!p?'disabled':'')+'><b>'+esc(label)+'</b><div>'+
+   (p?'<strong>'+esc(loc(chapterNames[p.chapter])+' · '+sceneName(p))+'</strong><small>'+esc(line(p).slice(0,74))+'</small><time>'+new Date(s.savedAt).toLocaleString(document.documentElement.lang)+'</time>':T('空位','Empty'))+'</div></button>';
  }
- if(summer&&!found[1]&&!voyage){
-  try{const old=sessionStorage.getItem(partKey(2)+'suggestedHome');if(validHome(old))found[1]=old}catch{}
+ const slotLabel=k=>k==='auto'?T('自动','Auto'):T('存档 ','Slot ')+k;
+ let body=(save?oldNames.slice(1):oldNames).map(k=>entry(read(k),slotLabel(k),(save?'write:':'read:')+k,!save)).join('');
+ if(!save){
+  const old=previousSaves();
+  if(!currentValue('auto')){
+   const mirror=old.findIndex(x=>x.k==='auto');
+   if(mirror>=0)old.splice(mirror,1);
+  }
+  if(old.length)body+='<h3>'+T('旧版存档 · 只读','Earlier saves · Read only')+'</h3>'+
+   old.map(({n,k,s})=>entry(s,slotLabel(k),'legacy:'+n+'-'+k,true)).join('');
  }
- const choice=earlier(partNumber)&&!replay&&pos?.flags?.home;
- if(validHome(choice)){found[partNumber]=choice;latest=partNumber}
- // When origins are separate the just-visited volume supplies the priority.
- const order=validHome(choice)?[partNumber]:[lastPlayed,voyage?.checked,voyage?.recent,latest,recentDestination,local?.recent];
- recentDestination=[...order,4,3,2,1].find(n=>earlier(n)&&found[n])||0;
- destinations=found;
- if(remember)try{localStorage.setItem(homesKey,JSON.stringify({...found,recent:recentDestination}))}catch{}
-}
-let navigating=false;
-function changeVolume(target=sequel?1:2,lookup=0,checked=0,memories=false){
- if(navigating||!content.series||target===(shelf?0:partNumber)||(target!==0&&!volumes[target-1]))return;
- collectHomes(true);
- const codes=Object.entries(preferenceValues).map(([field,values])=>Math.max(0,values.indexOf(prefs[field])));
- const params=new URLSearchParams({voyage:codes.join('.')});
- for(const n of sourceVolumes)if(destinations[n])params.set('from'+n,destinations[n]);
- if(recentDestination)params.set('recent',String(recentDestination));
- if(lookup){params.set('lookup',String(lookup));params.set('returnTo',String(partNumber))}
- if(checked){
-  const record=previousHome(checked);
-  if(record){params.set('from'+checked,record.home);params.set('recent',String(checked))}
-  else params.delete('from'+checked);
-  params.set('checked',String(checked));
- }
- navigating=true;stop();clearHold();voice.cancel();sound.samples.cancel();sound.background(true);
- if(memories)params.set('gallery','1');
- const folder=target?volumes[target-1].label[0]+'/':'';
- try{location.replace((shelf?'./':'../')+folder+'index.html#'+params)}
- catch{navigating=false;sound.background(false);message(T('无法切换，请保留各部的相对位置。','Keep the volumes in the same parent folder.'))}
-}
-function startVolume(){
- if(voyage?.lookup)return changeVolume(voyage.lookup,0,partNumber);
- if(voyage)write('prefs',prefs);
- collectHomes(!!voyage);
- pref();title(shelf);
- if(!shelf&&!sequel&&voyage?.memories)gallery();
- if(voyage?.checked)firstStop();
-}
-function drawSeries(){
- header();
- const posters=volumes.map((v,i)=>{
-  const [zh,en]=volumeNames[i];
-  return '<button class="volume" data-cmd="volume:'+(i+1)+'">'+
-   '<span class="front"><img src="'+images[v.image]+'" draggable="false" alt="">'+
-   '<span class="partMark"><span lang="zh-CN">'+v.label[0]+'</span><i></i><span lang="en">'+v.label[1]+'</span></span>'+
-   '<span class="bookName"><strong lang="zh-CN">'+zh+'</strong><em lang="en">'+en+'</em></span></span>'+
-   '<span class="contents"><span>'+esc(loc(v.chapter))+'</span><span class="openVolume">'+icon('right',20)+'</span></span></button>';
- }).join('');
- $('splash').innerHTML='<div class="shelf"><div class="masthead"><h1><img src="'+images.logo+'" alt="白鲸记"><span lang="en">MOBY DICK</span></h1></div>'+
-  '<div class="diptych five" role="group" aria-label="'+T('选择一部作品','Choose a volume')+'">'+posters+'</div>'+
-  '<div class="chooseHint">'+icon('compass',22)+'<span>'+T('任选一部，开始航行','Choose a volume to set sail')+'</span></div></div>';
-}
-// Prevent the second tap on Start (or Choose another) from committing a
-// destination before the newly opened dialog has been read.
-let destinationReadyAt=0;
-function firstStop(choose=false){
- destinationReadyAt=performance.now()+260;
- const titles={A:['罗科沃科','Rokovoko'],B:['喷水客栈','The Spouter-Inn'],C:['无名小镇','A little town']};
- if(third)return ropeDestination(titles);
- const suggestedHome=destinations[1];
- const note=suggestedHome?T('可沿用第一部的约定，也可以在这里另选。','Keep your choice from Part I or choose another destination.'):
-  T('任选一处，开始第二部。','Choose a destination to begin Part II.');
- const warning=read('auto')?T('开始后会更新第二部自动进度，保留手动存档。','This replaces the Part II autosave. Manual saves are kept.'):'';
- if(suggestedHome&&!choose){
-  return modal('destination',T('我们约好的第一站','Our first stop'),
-   (warning?'<p>'+warning+'</p>':'')+'<div class="rememberStop"><img src="'+stops['INB06'+suggestedHome]+'" alt=""><div><p>'+note+'</p>'+
-   '<div class="destinations">'+btn('destination:'+suggestedHome,'ship',T('沿用约定 · ','Keep · ')+loc(titles[suggestedHome]),'class="primary"')+
-   button('chooseStop','compass','另选第一站','Choose another stop')+'</div></div></div>');
- }
- const rows=Object.entries(titles).map(([code,name])=>{
-  const marked=code===suggestedHome;
-  return '<button class="stopChoice'+(marked?' suggested':'')+'" data-cmd="destination:'+code+'">'+
-   '<img alt="" src="'+stops['INB06'+code]+'"><span>'+paired(name)+
-   (code==='A'?'<small>'+T('魁魁格的故乡','Queequeg’s home')+'</small>':'')+'</span>'+
-   (marked?'<b>'+T('第一部的约定','From Part I')+'</b>':'')+icon('right',18)+'</button>';
- }).join('');
- modal('destination',T('我们约好的第一站','Our first stop'),'<p>'+note+(warning?'<br>'+warning:'')+'</p><div class="destinations">'+rows+'</div>');
+ modal(save?'save':'load',save?T('保存进度','Save game'):T('读取进度','Load game'),body+(temporary?'<p>'+T('当前只保存在窗口内。','Session saves only.')+'</p>':''));
 }
 
-function ropeDestination(titles){
- const origins=n=>loc(volumes[n-1].label);
- const label=origins(partNumber);
- const preferred=[checked,recentDestination,...priorVolumes.slice().reverse()].find(n=>priorVolumes.includes(n)&&destinations[n]);
- const warning=read('auto')?'<p>'+T('开始后将更新'+label+'自动进度，手动存档保留。','Starting replaces the '+label+' autosave. Manual saves are kept.')+'</p>':'';
- const checked=voyage?.checked;
- const note=checked&&!destinations[checked]?T('未找到'+origins(checked)+'的约定，请直接选择。','No destination found in '+origins(checked)+'. Choose one below.'):
-  preferred?T('可沿用前作约定，也可以另选一站。','Keep an earlier promise or choose a new stop.'):
-  T('任选一处即可开始'+label+'。','Choose any stop to begin '+label+'.');
- const first=destinations[preferred];
- const rows=[...new Set([first,'A','B','C'])].filter(Boolean).map(code=>{
-  const owners=priorVolumes.filter(n=>destinations[n]===code).map(origins);
-  return '<button class="stopChoice'+(first===code?' suggested':'')+'" data-cmd="destination:'+code+'">'+
-   '<img alt="" src="'+stops['INB06'+code]+'"><span>'+paired(titles[code])+
-   (code==='A'?'<small>'+T('魁魁格的故乡','Queequeg’s home')+'</small>':'')+
-   (owners.length?'<small>'+T('沿用 · ','From ')+owners.join(' / ')+'</small>':'')+
-   '</span>'+icon('right',18)+'</button>';
- }).join('');
- const lookup=priorVolumes.filter(n=>!destinations[n]&&n!==checked).map(n=>
-  btn('lookup:'+n,'folder',T('读取'+origins(n)+'约定','Read from '+origins(n)))).join('');
- modal('destination',T('我们约好的第一站','Our first stop'),'<p>'+note+'</p>'+warning+
-  '<div class="destinations">'+rows+'</div>'+(lookup?'<div class="priorStops">'+lookup+'</div>':''));
+let bank=0,partNumber=1,summer=false,third=false,sequel=false,turning=false;
+const images={...jacket},voiceClips={},effectClips={pages:{},clips:{}};
+const reset=(object,next)=>{
+ for(const key of Object.keys(object))delete object[key];
+ Object.assign(object,next);
+};
+function hush(){
+ mediaWindow.trim();
+ clearTimeout(panTimer?.timer);panTimer=null;
+ clearTimeout(summerOnset?.timer);summerOnset=null;
+ sound.samples.cancel();voice.cancel();
+}
+async function withBank(chapter,action){
+ if(turning)return;
+ const n=bankOf(chapter);
+ if(bank!==n){
+  stop();pauseHold();voice.pause();sound.samples.cancel();
+  const loaded=banks[n-1];
+  hush();sound.silence();sound.newStory();presentation++;
+  changePortrait('',true);portraits.clear();displayArt='';
+  stage.replaceChildren();stage.style.removeProperty('--bg');
+  cast.classList.remove('pair');cast.style.removeProperty('--ish');cast.style.removeProperty('--queeq');
+  impactStill=null;summerStill=null;
+  bank=partNumber=n;summer=n===2;third=n>=3;sequel=n!==1;
+  const meta=packs[n-1];
+  reset(images,jacket);Object.assign(images,loaded[0]);
+  reset(voiceClips,loaded[1]);reset(effectClips,{...meta.effects,clips:loaded[2]});
+  content.used=meta.used;content.portraitOwners=meta.owners;
+  content.score.resultsKey=meta.resultsKey;content.edition=meta.edition;
+  $app.dataset.act=String(n);
+ }
+ action();
+}
+function gallery(){
+ let body='<div class="gallery">';
+ for(const key of content.cg){
+  const p=[...book.events.values()].find(e=>e.art===key||e.directions.some(d=>d.impact&&d.art===key));
+  if(!p||!unlocked.has(key))continue;
+  const url=images[key]||banks.find(data=>data[0][key])?.[0][key];
+  const visual=url?'<img loading="lazy" decoding="async" alt="" src="'+url+'">':icon('gallery',30);
+  body+='<button data-cmd="cg:'+key+'">'+visual+'<span>'+esc(loc(chapterNames[p.chapter])+' · '+sceneName(p))+'</span></button>';
+ }
+ if(!body.includes('<button'))body+='<p>'+T('读过的事件画面会收藏在这里。','Illustrations appear here as you read.')+'</p>';
+ body+='</div>';
+ if(!replay)keys.forEach((key,i)=>{if(read(key))body+=btn('review:'+i,'history',loc(chapterNames[i])+T(' · 重看末场',' · Replay last scene'))});
+ modal('gallery',T('回忆','Memories'),body);
+}
+async function artwork(key){
+ if(view!=='gallery'||!unlocked.has(key)||!content.cg.includes(key))return;
+ const n=packs.findIndex(x=>Object.hasOwn(x.pictures,key))+1;
+ const image=images[key]||banks[n-1]?.[0][key];
+ if(image&&view==='gallery')modal('artwork',T('原画','Artwork'),'<button class="zoom" data-cmd="gallery"><img src="'+image+'" alt=""></button>');
 }
 
-// Keep CGD04 through the last line. Only the following END page owns the
-// manuscript title card. Loading a finished save goes straight to the log.
+let impactStill;
+function prepareImpact(){
+ if(impactStill)return impactStill;
+ impactStill=new Image();impactStill.alt='';impactStill.className='strikeCG';
+ impactStill.src=images.CGB07;impactStill.decode().catch(()=>{});
+ return impactStill;
+}
+function hammer(next){
+ const skipping=mode==='fast';
+ voice.cancel();sound.samples.cancel();
+ stop();switchScreen('pause');sound.silence();$app.dataset.hold='impact';
+ if(images.CGB07){$('credits').replaceChildren(prepareImpact());rememberArt('CGB07')}
+ else $('credits').innerHTML=coin(true);
+ if(!skipping)sound.samples.strike();
+ armOnset(1280,()=>{
+  sound.samples.cancel();
+  $app.dataset.hold='black';$('credits').replaceChildren();
+  arm(720,()=>{
+   $app.dataset.hold='title';$('credits').innerHTML='<div class="lastTitle">'+passage(book.get(next.id))+'</div>';
+   arm(2380,()=>{clearHold();transition(next,true)});
+  });
+ });
+}
+function results(){
+ const home=pos.flags.home;
+ const name={A:['罗科沃科','Rokovoko'],B:['喷水客栈','The Spouter-Inn'],C:['无名小镇','A little town']}[home];
+ return '<div class="finish results"><div class="endline">'+paired(['约好的第一站 · '+name[0],'Our first stop · '+name[1]])+'</div>'+
+ (images['INB06'+home]?'<img class="token" src="'+images['INB06'+home]+'" alt="">':plank(home,'detail'))+
+ '<div class="endButtons">'+(replay?button('exit','home','结束重看','End replay'):onward()+button('review','history','重看末场','Replay last scene')+button('save','save','存档','Save')+button('gallery','gallery','回忆','Memories')+button('home','home','返回标题','Title'))+'</div></div>'
+}
+
+// Keep the film frame in the same layer as its wood or paper mask, including during a crossfade.
+// The visible state is derived from the event, never a stored high-water mark.
+function writingSurface(image,plan){
+ const sheet=document.createElement('canvas');
+ sheet.plan=plan;
+ [sheet.width,sheet.height]=plan.size;
+ sheet.source=image;
+ sheet.className='sheet';
+ sheet.dataset.media=image.dataset.media;
+ return sheet;
+}
+function showInk(sheet,id){
+ if(!sheet?.source?.naturalWidth)return;
+ const {cues,regions,byId,sample}=sheet.plan;
+ const cue=byId[id];
+ if(!cue||sheet.dataset.cue===cue)return;
+ const ctx=sheet.getContext('2d'),image=sheet.source;
+ ctx.drawImage(image,0,0);
+ const [sx,sy,sw,sh]=sample;
+ for(const name of cues[cue]){
+  const [x,y,w,h]=regions[name];
+  // Keep the grain at its native resolution. Use only the artist's blank strip.
+  for(let offset=0;offset<h;offset+=sh){
+   const dy=Math.min(sh,h-offset);
+   ctx.drawImage(image,Math.max(sx,Math.min(x,sx+sw-w)),sy,w,dy,x,y+offset,w,dy);
+  }
+  if(name==='flourish'){
+   // The tail crosses the first rule at y=482. Continue the adjacent clean rule.
+   ctx.drawImage(image,x-w,y,w,6,x,y,w,6);
+  }
+ }
+ sheet.dataset.cue=cue;
+}
+
 function summerEnding(){
  const fast=mode==='fast';
  stop();switchScreen('pause');
@@ -774,8 +837,8 @@ function summerEnding(){
   });
  });
 }
-function results(){
- const entries=book.checks.map(question=>{
+function summerResults(){
+ const entries=book.checks.filter(q=>q.chapter===3||q.chapter===4).map(question=>{
   const m=question.menu,answer=m.options.find(o=>o.key===pos.flags[m.state]);
   if(!answer)return '';
   return '<div><dt>'+esc(sceneName(question))+'</dt><dd>'+paired(answer.label)+'</dd></div>';
@@ -783,7 +846,7 @@ function results(){
  return '<div class="finish summerResults"><div class="seal">'+icon('compass',40)+'</div>'+
   '<h2>'+paired(['晴海之夏 · 航海日志','A Summer at Sea · Logbook'])+'</h2>'+
   '<dl>'+entries+'</dl><div class="endButtons">'+(replay?button('exit','home','结束重看','End replay'):
-   button('review','history','重看末场','Replay last scene')+button('save','save','存档','Save')+
+   onward()+button('review','history','重看末场','Replay last scene')+button('save','save','存档','Save')+
    button('gallery','gallery','回忆','Memories')+button('home','home','返回标题','Title'))+'</div></div>';
 }
 
@@ -869,27 +932,188 @@ function summerInterlude(next){
  return true;
 }
 
-const $=id=>document.getElementById(id);
-const book=createBook(content.parts);
-// Patch display copies only, before preload, gallery lookup or save restoration.
-for(const [id,patch] of Object.entries(content.staging||{})){
- const display=book.get(id);
- if(Object.hasOwn(patch,'art'))display.art=patch.art;
- if(Object.hasOwn(patch,'actor'))display.actor=patch.actor;
-}
-for(const [id,key] of Object.entries(content.portraitPages))book.get(id).actor=key;
-const NS=partKey(partNumber),scratch=new Map();
-let temporary=false;
-function read(key){
- try{return JSON.parse(scratch.get(key)??localStorage.getItem(NS+key))}catch{return null}
-}
-function write(key,value){
- const bytes=JSON.stringify(value);
- try{
-  localStorage.setItem(NS+key,bytes);scratch.delete(key);
-  if(content.series&&key==='prefs')try{localStorage.setItem(seriesPrefsKey,bytes)}catch{}
+// Delays belong to the music cue, never to the prose or a save slot.
+let panTimer,delayedCue;
+function ropeMusic(restoring){
+ const id=page.id,key=content.score.index[id],quick=mode==='fast';
+ if(panTimer){
+  if(!quick&&!restoring&&key===delayedCue&&id!==key)return;
+  clearTimeout(panTimer?.timer);panTimer=null;
  }
- catch{scratch.set(key,bytes);if(!temporary){temporary=true;message(T('无法保存到磁盘，本次进度仅在窗口内有效','Storage unavailable. Saves last for this session only.'))}}
+ if(quick||restoring||id!==key||!content.score.cues[key].delay_ms)return sound.page(id,quick,restoring);
+ sound.silence();delayedCue=key;
+ const wait=panTimer={};
+ const launch=()=>{
+  if(panTimer!==wait)return;
+  wait.timer=setTimeout(()=>{
+  panTimer=null;
+  if(scene==='read'&&content.score.index[page.id]===key)sound.page(page.id,false,false);
+ },content.score.cues[key].delay_ms);
+ };
+ const cue=sound.samples.onset;
+ if(cue)cue.then(launch,launch);else launch();
+}
+// Both reuse the displayed illustration without adding a history entry.
+function ropeBeat(event){
+ stop();changePortrait('',true);switchScreen('pause');sound.silence();
+ $app.dataset.event=event;$app.dataset.hold='ropeBeat';
+}
+function ropeChapterEnd(){
+ const fast=mode==='fast',cue=effectClips.chapterEnd;
+ voice.cancel();sound.samples.enter(cue.id,fast);
+ if(!cue.durationMs){end();autoSave();return}
+ ropeBeat(cue.id);sound.samples.show(cue.id);
+ armOnset(fast?90:cue.durationMs,()=>{clearHold();end();autoSave()});
+}
+function ropeEnding(){
+ const playback=mode,id=page.id,tail=content.score.cues[content.score.resultsKey];
+ ropeBeat(content.edition.endCue);
+ sound.samples.show(id);
+ armOnset(playback==='fast'?80:(tail.delay_ms??0),()=>{
+  $app.dataset.event=id;$app.dataset.hold='ropeTitle';
+  const credits=$('credits');
+  credits.innerHTML='<button type="button" class="ropeEnd">'+passage(page)+'</button>';
+  if(!replay&&playback!=='fast')sound.page(id,false,false);
+  if(pos.chapter<10&&(playback==='auto'||playback==='fast'))arm(playback==='fast'?90:Math.max(2400,3400*prefs.pace),finishRope);
+  else credits.querySelector('button').focus({preventScroll:true});
+ });
+}
+function finishRope(){
+ if(scene!=='pause'||$app.dataset.hold!=='ropeTitle'||document.hidden)return;
+ const carry=sound.cue===content.score.resultsKey;
+ clearHold();end(carry);autoSave();
+ // This advance already acknowledged the card. Keep a resumable log as
+ // the fallback if the next group of media is temporarily unavailable.
+ if(!replay&&pos.chapter<10)nextChapter();
+}
+document.addEventListener('keydown',e=>{
+ if(scene!=='pause'||$app.dataset.hold!=='ropeTitle'||e.metaKey||e.altKey||e.ctrlKey)return;
+ if([' ','Enter','ArrowRight'].includes(e.key)){
+  e.preventDefault();
+  if(!e.repeat)finishRope();
+ }
+});
+document.addEventListener('click',e=>{
+ if(e.target.closest('#credits .ropeEnd'))finishRope();
+});
+function ropeLog(){
+ const final=pos.chapter===2*partNumber;
+ const choices=book.checks.filter(q=>(pos.chapter===10||q.chapter>=firstIn(partNumber))&&q.chapter<=pos.chapter).map(q=>{
+  const answer=q.menu.options.find(o=>o.key===pos.flags[q.menu.state]);
+  return answer?'<div><dt>'+esc(sceneName(q))+'</dt><dd>'+paired(answer.label)+'</dd></div>':'';
+ }).join('');
+ const destination={A:['罗科沃科','Rokovoko'],B:['喷水客栈','The Spouter-Inn'],C:['无名小镇','A little town']}[pos.flags.home];
+ const [zh,en]=pos.chapter===10?gameName:volumeNames[partNumber-1];
+ const heading=final?[zh+' · 航海日志',en+' · Logbook']:
+  [names[pos.chapter][0]+' · '+chapterNames[pos.chapter][0]+'完',names[pos.chapter][1]+' · End of '+chapterNames[pos.chapter][1]];
+ const buttons=replay?button('exit','home','结束重看','End replay'):
+  onward()+
+  button('review','history','重看末场','Replay last scene')+button('save','save','存档','Save')+
+  button('gallery','gallery','回忆','Memories')+button('home','home','返回标题','Title');
+ return '<div class="finish ropeLog"><div class="seal">'+icon('compass',42)+'</div><h2>'+paired(heading)+'</h2>'+
+  '<p class="stopLine">'+T('约好的第一站 · ','First stop · ')+paired(destination)+'</p>'+
+  '<dl>'+choices+'</dl><div class="endButtons">'+buttons+'</div></div>';
+}
+
+function title(){
+ hush();stop();clearHold();hidePanel();showArt(false);switchScreen('title');replay=false;
+ pos=null;page=null;trail=[];displayArt='';presentation++;
+ changePortrait('',true);stage.replaceChildren();
+ sound.title();drawTitle();
+}
+function drawTitle(){
+ header();
+ const has=hasSave();
+ const logo=prefs.lang?'<h1 aria-label="'+loc(gameName)+'">Moby Dick</h1>':'<img alt="'+loc(gameName)+'" sizes="(max-width: 720px) 90vw, 38vw" srcset="'+logoSmall+' 960w, '+images.logo+' 2001w" src="'+images.logo+'">';
+ $('splash').innerHTML='<div class="titleBox">'+logo+
+  '<p class="subtitle" aria-hidden="true"><i></i>'+T('·初雪之约','· A Winter Promise')+'<i></i></p><div class="mainMenu">'+
+  button('start','ship','开始故事','New story',has?'':'class="primary"')+
+  button('resume','play','继续阅读','Continue',has?'class="primary"':'disabled')+
+  button('load','folder','读取存档','Load game')+button('gallery','gallery','回忆','Memories')+
+  '</div></div>';
+}
+function newStory(){
+ return withBank(0,()=>{
+  hush();sound.newStory();hidePanel();trail=[];pos=book.start();replay=false;render();
+ });
+}
+function nextChapter(){
+ if(scene!=='end'||replay||!pos||!book.chapters[pos.chapter+1])return;
+ const next=book.start(pos.chapter+1,pos.flags);
+ return withBank(next.chapter,()=>transition(next));
+}
+function onward(){
+ if(replay||!book.chapters[pos.chapter+1])return '';
+ return btn('chapter','ship',T('进入','Read ')+loc(chapterNames[pos.chapter+1]),'class="primary"');
+}
+function load(s,asCopy=false){
+ const updated=s?.format===1&&book.migrate(s.pos);
+ if(!updated||updated.chapter>=3&&!validHome(updated.flags.home))return message(T('存档无法读取','Save unavailable'));
+ const fixed=book.recover(updated);
+ let history=(Array.isArray(s.history)?s.history:[]).map(book.migrate).filter(x=>x&&(x.chapter<3||validHome(x.flags.home)));
+ if(fixed.id!==updated.id){
+  const target=history.findLastIndex(x=>x.id===fixed.id);
+  history=target<0?[]:history.slice(0,target);
+  message(T('前情缺失，请重新选择。','An earlier answer is missing. Please choose again.'));
+ }
+ return withBank(fixed.chapter,()=>{
+  hush();stop();clearHold();hidePanel();replay=asCopy;trail=history;pos=fixed;render(true);
+  if(s.complete&&scene==='read'&&book.next(pos)===null){end();autoSave()}
+ });
+}
+function playCopy(ch){
+ const snap=read(keys[ch]);if(!snap||!Array.isArray(snap.history))return;
+ const start=snap.history.find(x=>book.get(x?.id)?.scene===book.chapters[ch].lastScene);
+ if(start)load({...snap,pos:start,complete:false,history:[]},true);
+}
+function jump(idx){
+ const to=trail[idx];if(!to)return;
+ return withBank(to.chapter,()=>{
+  hush();stop();clearHold();hidePanel();pos=to;trail=trail.slice(0,idx);render(true);
+ });
+}
+
+const $=id=>document.getElementById(id);
+// Media tables are URL maps, shared across chapters. Defer the complete story
+// until the first action that needs its event map. No network on Settings.
+let book, banks=[], packs=[];
+function hasSave(){
+ if(book)return !!read('auto');
+ if(currentValue('auto'))return true;
+ return [1,2,3,4,5].some(n=>{
+  const save=legacy(oldNS(n)+'auto');
+  return save?.format===1&&save.pos?.id&&(n===1||validHome(save.pos.flags?.home));
+ });
+}
+async function requestBook(action){
+ const mask=$('loading'),controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),20000);
+ turning=true;
+ mask.querySelector('span').textContent=T('正在载入…','Loading…');
+ mask.showModal();
+ try{
+  const response=await fetch(storyPath,{mode:'same-origin',credentials:'omit',cache:'force-cache',signal:controller.signal});
+  if(!response.ok)throw Error('HTTP '+response.status);
+  const data=await response.json();
+  if(data.version!==buildID||data.content.parts.length!==11||data.banks.length!==5)throw Error('Invalid game');
+  const next=createBook(data.content.parts);
+  for(const [id,patch] of Object.entries(data.content.staging||{})){
+   const display=next.get(id);
+   if(Object.hasOwn(patch,'art'))display.art=patch.art;
+   if(Object.hasOwn(patch,'actor'))display.actor=patch.actor;
+  }
+  for(const [id,key] of Object.entries(data.content.portraitPages))next.get(id).actor=key;
+  // The player keeps a reference to the original score object.
+  Object.assign(content.score,data.content.score);
+  delete data.content.score;
+  Object.assign(content,data.content);
+  banks=data.banks;packs=data.packs;book=next;
+ }catch{
+  message(T('暂时无法载入，请检查网络后重试。','Unable to load. Check your connection and try again.'));
+  return;
+ }finally{clearTimeout(timeout);turning=false;mask.close()}
+ if(action==='resume'&&!read('auto')){drawTitle();return}
+ return cmd(action);
 }
 const DEFAULT_SHADE=10;
 const prefs={lang:0,bilingual:false,sound:true,bgm:true,fx:true,voice:true,large:false,pace:1,overlay:true,transparency:DEFAULT_SHADE,...startingPreferences()},unlocked=new Set(read('gallery')||[]);
@@ -900,16 +1124,13 @@ const sound=createSound($('music'),images,content.score,prefs);
 const audioControls=['sound','fx','bgm','voice'];
 const T=(zh,en)=>prefs.lang?en:zh, loc=x=>x?.[prefs.lang]||'';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const chapterNames=third?[['第五章','Chapter V'],['第六章','Chapter VI']]:summer?[['第三章','Chapter III'],['第四章','Chapter IV']]:[['序章','Prologue'],['第一章','Chapter I'],['第二章','Chapter II']];
-const names=third?[['月下的幽灵','The Spirit-Spout'],['同一根绳','The Monkey-Rope']]:summer?[['海上的日子','Days at Sea'],['第一次捕鲸','The First Hunt']]:[['初雪之约','A Winter Promise'],['裴廓德号','The Pequod'],['象牙船长','The Ivory Captain']];
-const keys=third?['chapter5_complete','part3_complete']:summer?['chapter3_complete','part2_complete']:['prologue_complete','chapter1_complete','part1_complete'];
 const $app=$('app'),panel=$('panel'),stage=$('stage'),cast=$('cast');
 const voice=createVoice(voiceClips,prefs,panel);
 const btn=(cmd,key,label,options='')=>'<button data-cmd="'+cmd+'" '+options+' aria-label="'+esc(label)+'" title="'+esc(label)+'">'+(key?icon(key,19):'')+'<span>'+esc(label)+'</span></button>';
 const button=(cmd,key,zh,en,options)=>btn(cmd,key,T(zh,en),options);
 const cover=img=>'url("'+images[img]+'")';
 $app.style.setProperty('--rose',cover('rose'));
-if(!shelf&&!voyage?.lookup)$('splash').style.setProperty('--cover',cover(currentVolume.image));
+$('splash').style.setProperty('--cover',cover('cover'));
 let pos=null,trail=[],page=null,mode='',timer,notice,scene='title',artOnly=false,view='',portrait='',displayArt='',replay=false,hold=null;
 const line=p=>p.lines.map(e=>loc(e.words)).join('\n');
 const bilingual=()=>prefs.bilingual===true&&prefs.lang!==1;
@@ -938,19 +1159,13 @@ function pref(){
  $app.style.setProperty('--veil',1-prefs.transparency/100);
  updateWindowTitle();
 }
-function updateWindowTitle(){
- document.title=scene==='series'?'白鲸记 · MOBY DICK':(third?
-  T('白鲸记 第三部 · 解绳之后','Moby Dick · Part III · After the Rope Is Untied'):summer?
-  T('白鲸记 第二部 · 晴海之夏','Moby Dick · Part II · A Summer at Sea'):
-  T('白鲸记 第一部 · 初雪之约','Moby Dick · Part I · A Winter Promise'));
-}
+function updateWindowTitle(){document.title=loc(gameName)}
 function switchScreen(which){
  scene=which;$app.dataset.screen=which;updateWindowTitle();
 }
 function header(){
  const title=scene==='read'&&page;
- const seriesLink=scene==='title'&&content.series?button('volumes','back','返回选部','Volumes','class="toSeries"'):'';
- $('top').innerHTML=seriesLink+(title?button('home','home','标题','Title','class="compact"')+
+ $('top').innerHTML=(title?button('home','home','标题','Title','class="compact"')+
   '<div class="heading"><b>'+loc(chapterNames[page.chapter])+'　'+page.scene.slice(1)+'</b><strong>'+esc(sceneName(page))+'</strong></div>'+
   button('back','back','回退','Back',trail.length?'':'disabled')+button('history','history','回看','History'):'<div class="spacer"></div>')+
   btn('lang','lang',T('English','中文'))+btn('sound',sound.enabled?'music':'mute',sound.enabled?T('静音','Mute'):T('开启声音','Enable sound'),'class="compact"')+
@@ -968,65 +1183,6 @@ function toolbar(){
   button('settings','settings','设置','Settings','class="lowSettings"')+
   button('art','eye','原画','Artwork',canShowArt()?'':'disabled')+
   button('next','right','继续','Next','class="primary" '+(page.menu?'hidden':''));
-}
-function title(choose=false){
- mediaWindow.trim();
- sound.samples.cancel();voice.cancel();stop();clearHold();hidePanel();showArt(false);switchScreen(choose?'series':'title');replay=false;
- pos=null;page=null;trail=[];displayArt='';changePortrait('',true);stage.replaceChildren();
- sound.title();if(choose)drawSeries();else drawTitle();
-}
-function recordingNote(){
- const s=content.voiceStatus;
- if(!s)return '';
- if(!s.embedded)return T('双语文本 · 英文配音录制中','Bilingual text · English voices in production');
- if(s.pending)return T('英文配音录制中 · ','English voices in production · ')+s.embedded+' / '+s.expected;
- if(s.missing)return T('英文配音 · 部分对白仅显示文字','English voices · Some lines are text only');
- return '';
-}
-function drawTitle(){
- header();
- const has=!!read('auto');
- $('splash').innerHTML='<div class="titleBox">'+(prefs.lang?'<h1>Moby Dick</h1>':'<img alt="白鲸记" src="'+images.logo+'">')+
- '<p class="subtitle"><i></i>'+currentVolume.label[1].toUpperCase()+'　·　'+loc(volumeNames[partNumber-1])+'<i></i></p><div class="mainMenu">'+
- button('start','ship','开始故事','New story',has?'':'class="primary"')+
- button('resume','play','继续阅读','Continue',has?'class="primary"':'disabled')+
- button('load','folder','读取存档','Load game')+button('gallery','gallery','回忆','Memories')+
- '</div>'+(recordingNote()?'<p class="recording">'+recordingNote()+'</p>':'')+'</div>';
-}
-function snapshot(){return {format:1,complete:scene==='end',pos,history:trail,savedAt:Date.now(),wood:pos.flags.home?{home:pos.flags.home,art:'INB06'+pos.flags.home}:null}}
-function autoSave(){
- if(!pos||replay)return;
- const snap=snapshot();
- if(scene==='end'){
-  const key=keys[pos.chapter];
-  if(!read(key+'.first'))write(key+'.first',snap);
-  write(key,snap);
- }
- write('auto',snap);rememberDestination(pos.flags.home);
-}
-function load(s,asCopy=false){
- if(!s||s.format!==1||!book.migrate(s.pos))return message(T('存档无法读取','Save unavailable'));
- const updated=book.migrate(s.pos);
- if(sequel&&!validHome(updated.flags.home))return message(T('存档缺少第一站，请重新选择存档。','This save has no destination. Choose another save.'));
- const fixed=book.recover(updated);
- let history=(Array.isArray(s.history)?s.history:[]).filter(x=>book.get(x?.id)).map(book.migrate);
- if(fixed.id!==updated.id){
-  const target=history.findLastIndex(x=>x.id===fixed.id);
-  history=target<0?[]:history.slice(0,target);
-  message(T('前情缺失，请重新选择。','An earlier answer is missing. Please choose again.'));
- }
- stop();clearHold();hidePanel();replay=asCopy;trail=history;pos=fixed;render(true);
- if(s.complete&&scene==='read'&&book.next(pos)===null){end();autoSave()}
-}
-function playCopy(ch){
- const snap=read(keys[ch]);if(!snap)return;
- const idx=snap.history.findIndex(x=>book.get(x.id)?.scene===book.chapters[ch].lastScene);
- if(idx<0)return;
- load({...snap,pos:snap.history[idx],complete:false,history:[]},true);
-}
-function jump(idx){
- if(!trail[idx])return;
- stop();clearHold();hidePanel();pos=trail[idx];trail=trail.slice(0,idx);render(true);
 }
 function stop(){
  clearTimeout(timer);
@@ -1081,8 +1237,8 @@ function schedule(seen=0){
  timer=setTimeout(()=>advance(),ms);
 }
 function transition(next,naturalEnding=false){
- if(third&&!next&&pos.chapter===0)return ropeChapterEnd();
- if(!next){stop();end(sequel&&pos.chapter===1);autoSave();return}
+ if(third&&!next&&pos.chapter===firstIn(partNumber))return ropeChapterEnd();
+ if(!next){stop();end(sequel&&pos.chapter===2*partNumber);autoSave();return}
  trail.push(pos);pos=next;render(false,naturalEnding);
 }
 function advance(option){
@@ -1102,7 +1258,7 @@ function advance(option){
  if(next===pos)return;
  if($('toast').dataset.kind==='saved')clearMessage();
  if(!sequel&&next&&book.get(next.id).directions.some(d=>d.sfx==='hammer'&&d.impact))return hammer(next);
- if(!summerInterlude(next))transition(next);
+ if(!summer||!summerInterlude(next))transition(next);
 }
 function clearHold(){
  if(hold)clearTimeout(hold.timer);
@@ -1144,11 +1300,11 @@ function end(naturalEnding=false){
  sound.samples.cancel();voice.cancel();
  const redraw=scene==='end';
  stop();switchScreen('end');header();
- if(naturalEnding&&pos.chapter===book.chapters.length-1&&!replay)sound.results();
+ if(naturalEnding&&pos.chapter===2*partNumber&&!replay)sound.results();
  else if(!redraw)sound.silence();
  const c=pos.chapter,hasNext=!!book.chapters[c+1]&&!replay;
  if(third){$('credits').innerHTML=ropeLog();return}
- if(c===book.chapters.length-1){$('credits').innerHTML=results();return}
+ if(c===2||c===4){$('credits').innerHTML=summer?summerResults():results();return}
  const words=page.art==='END'?page.lines.map(x=>x.words):[names[c],['章末','Chapter complete']];
  $('credits').innerHTML='<div class="finish"><div class="seal">'+icon('compass',48)+'</div>'+
   words.map((w,i)=>'<div class="endline l'+i+'">'+paired(w)+'</div>').join('')+
@@ -1254,7 +1410,7 @@ function rememberArt(art){
 }
 function picture(prepared){
  const p=page,art=p.art;
- summerPage(p);
+ if(summer)summerPage(p);
  const key=content.used[art]||art,media=images[key]?key:'';
  const actor=images[p.actor]?p.actor:'';
  stage.dataset.light=p.scene==='P05'&&content.temp[art]?'morning':art==='BG10'&&content.temp[art]?'night':'';
@@ -1291,7 +1447,7 @@ function fitArt(){
  if(img?.source){img.style.setProperty('--zoom',1);return}
  if(!img?.naturalWidth||!stage.clientHeight)return;
  const ratio=(stage.clientWidth/stage.clientHeight)/(img.naturalWidth/img.naturalHeight);
- const fullFrame=/^(?:(?:CG|IN)[ABCDEF]\d|e[67]$)/.test(img.dataset.media);
+ const fullFrame=/^(?:(?:CG|IN)[ABCDEFGHIJ]\d|e[67]$)/.test(img.dataset.media);
  const zoom=fullFrame||stage.dataset.focus?1:Math.min(1/.9,Math.max(ratio,1/ratio));
  img.style.setProperty('--zoom',zoom);
  if(stage.dataset.focus){
@@ -1402,12 +1558,14 @@ function render(restoring=false,naturalEnding=false){
  if(page.menu)stop();
  if(pos.id==='P10.54'){finalWord();autoSave();return}
  if(page.art==='END'){
-  if(third&&!restoring&&page.chapter===1)return ropeEnding();
-  if(summer&&!restoring&&page.chapter===1)return summerEnding();
+  if(third&&!restoring&&page.chapter===2*partNumber)return ropeEnding();
+  if(summer&&!restoring&&page.chapter===4)return summerEnding();
   end(naturalEnding);autoSave();return
  }
  if(third)ropeMusic(restoring);
- else summerMusic(mode==='fast',restoring);switchScreen('read');drawReading();
+ else if(summer)summerMusic(mode==='fast',restoring);
+ else sound.page(page.id,mode==='fast',restoring);
+ switchScreen('read');drawReading();
  if(!sequel&&!restoring&&page.chapter===0)for(const d of page.directions){
   const effect=d.sfx||({'P04.12':'steps','P02.C.07':'knock','P08.32':'coins'})[d.id];
   if(effect)sound.play(effect)
@@ -1425,14 +1583,6 @@ function modal(name,heading,body){
  panel.innerHTML='<header><h2 id="paneltitle">'+esc(heading)+'</h2>'+button('close','close','关闭','Close','class="compact"')+'</header><div id="inside">'+body+'</div>';
  if(!panel.open)panel.showModal();
  $('inside').scrollTop=name==='history'?$('inside').scrollHeight:0;
-}
-function slots(save){
- const options=save?['1','2','3']:['auto','1','2','3'];
- modal(save?'save':'load',save?T('保存进度','Save game'):T('读取进度','Load game'),options.map(k=>{
-  const s=read(k),p=book.get(book.migrate(s?.pos)?.id);
-  return '<button class="entry" data-cmd="'+(save?'write:':'read:')+k+'" '+(!save&&!p?'disabled':'')+'><b>'+
-  (k==='auto'?T('自动','Auto'):T('存档 ','Slot ')+k)+'</b><div>'+(p?'<strong>'+esc(loc(chapterNames[p.chapter])+' · '+sceneName(p))+'</strong><small>'+esc(line(p).slice(0,74))+'</small><time>'+new Date(s.savedAt).toLocaleString(document.documentElement.lang)+'</time>':T('空位','Empty'))+'</div></button>'
- }).join('')+(temporary?'<p>'+T('当前只保存在窗口内。','Session saves only.')+'</p>':''));
 }
 function settings(){
  modal('settings',T('偏好设置','Preferences'),'<div class="prefs"></div><p id="prefsHelp"></p>');
@@ -1484,13 +1634,14 @@ function paintSettings(){
   sound.enabled?T('控制音乐、音效和配音','Music, sound effects and voice'):T('已静音，分项选择仍会保留','Muted. Individual settings are saved.'));
  opt('bgm','music',T('背景音乐','Music'),sound.bgm);
  opt('fx','anchor',T('音效','Sound effects'),sound.fx);
- if(content.voicePending)opt('voice','headset',T('配音','Voice'),T('录制中','In production'),
-  T('保留原有配音偏好','Your voice preference is saved')).disabled=true;
- else opt('voice','headset',T('配音','Voice'),prefs.voice,recordingNote());
+ opt('voice','headset',T('配音','Voice'),prefs.voice,
+  T('英文配音，部分对白仅显示文字。','English voices. Some lines are text only.'));
  opt('full','full',T('进入全屏','Enter fullscreen'));
  updateFullscreen();
  opt('gallery','gallery',T('回忆','Memories'));
- $('prefsHelp').textContent=T('点画面或对白翻页，长文可滑动。空格前进，← 回退，L 回看，H 查看原画，数字键选项。音乐默认开启。若未起播，点击或按键操作后播放。声音偏好保存在本机。','Tap the scene or text to advance. Scroll long passages. Space advances, ← goes back, L opens history, H shows artwork and number keys select options. Music starts automatically or with your first interaction. Sound settings are remembered on this device.');
+ $('prefsHelp').textContent=T(
+  '点击画面或对白翻页，长文可滑动。空格前进，← 回退，L 回看，H 查看原画，数字键选择。\n音乐、音效和配音可分别开关，偏好保存在本机。若声音未起播，请点击画面或按键。',
+  'Tap the scene or text to advance. Scroll long passages. Space advances, ← goes back, L opens history, H shows artwork and number keys select options.\nMusic, effects and voice settings are saved separately on this device. If audio hasn’t started, tap or press a key.');
 }
 const fullscreen=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
 const requestFull=document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen;
@@ -1513,18 +1664,6 @@ async function toggleFullscreen(){
 }
 for(const type of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(type,()=>updateFullscreen());
 for(const type of ['fullscreenerror','webkitfullscreenerror'])document.addEventListener(type,()=>updateFullscreen(true));
-function gallery(){
- let body='<div class="gallery">';
- for(const key of content.cg){
-  const p=[...book.events.values()].find(e=>e.art===key||e.directions.some(d=>d.impact&&d.art===key));
-  if(!p||!unlocked.has(key)||!images[key])continue;
-  body+='<button data-cmd="cg:'+key+'"><img loading="lazy" decoding="async" src="'+images[key]+'" alt=""><span>'+esc(sceneName(p))+'</span></button>'
- }
- if(!body.includes('<button'))body+='<p>'+T('读过的事件画面会收藏在这里。','Illustrations appear here as you read.')+'</p>';
- body+='</div>';
- if(!replay)keys.forEach((key,i)=>{if(read(key)&&book.chapters[i])body+=btn('review:'+i,'history',loc(chapterNames[i])+T(' · 重看末场',' · Replay last scene'))});
- modal('gallery',T('回忆','Memories'),body);
-}
 function historyView(){
  modal('history',T('回看 · 点选可回退','History · Select a line to rewind'),trail.concat(pos).map((x,i)=>{
   const p=book.get(x.id),after=trail[i+1]||pos;
@@ -1536,8 +1675,7 @@ function historyView(){
 function refresh(action){
  pref();
  if(action==='lang'||action==='bilingual'){
-  if(scene==='series'&&action==='lang')drawSeries();
-  else if(scene==='title'&&action==='lang')drawTitle();
+  if(scene==='title'&&action==='lang')drawTitle();
   else if(scene==='end')end();
   else if(scene==='read')drawReading();
  }else if(scene==='read'&&(action==='overlay'||action==='large')){
@@ -1546,38 +1684,34 @@ function refresh(action){
  paintSettings();
 }
 function cmd(name,gesture=false){
+ if(turning)return;
  // Resolve the destination first so a blocked title track is never briefly
  // started by Start, Continue, Load or the mute button.
  try{return execute(name,gesture)}
  finally{
-  if(gesture&&!navigating&&!audioControls.includes(name))sound.sync(true);
-  if(!navigating&&(gesture||audioControls.includes(name)))voice.sync(gesture);
+  if(gesture&&!audioControls.includes(name))sound.sync(true);
+  if(gesture||audioControls.includes(name))voice.sync(gesture);
  }
 }
 function execute(name,gesture){
  const [action,k]=name.split(':');
  if(action==='close')return hidePanel();
- if(!sequel&&content.series&&scene==='end'&&!replay&&action==='summer')return changeVolume();
- if(third&&view==='destination'&&action==='lookup'&&priorVolumes.includes(Number(k)))return changeVolume(Number(k),Number(k));
- if(content.series&&scene==='series'&&action==='volume'){
-  if(k==='1')return changeVolume(1);
-  if(['2','3','4','5'].includes(k))return changeVolume(Number(k));
+ if(!book&&['start','resume','load','gallery'].includes(action)){
+  if(action==='start'||action==='resume')sound.silence();
+  return requestBook(action);
  }
- if(content.series&&scene==='title'&&action==='volumes')return changeVolume(0);
  if(action==='start'){
-  if(sequel)return firstStop();
-  if(read('auto'))return modal('new',T('从序章重新开始？','Start over?'),'<p>'+T('自动进度会更新，手动存档和回忆保留。','This updates autosave. Manual saves and memories are kept.')+'</p>'+button('new','ship','开始','Start','class="primary"'));
+  if(scene!=='title')return;
+  if(currentValue('auto'))return modal('new',T('从序章重新开始？','Start over?'),'<p>'+T('自动进度会更新，手动存档和回忆保留。','This updates autosave. Manual saves and memories are kept.')+'</p>'+button('new','ship','开始','Start','class="primary"'));
   return cmd('new')
  }
- if(summer&&action==='chooseStop'&&view==='destination')return firstStop(true);
- if((!sequel&&action==='new')||(sequel&&action==='destination'&&view==='destination'&&validHome(k))){
-  sound.newStory();hidePanel();trail=[];pos=book.start(0,sequel?{home:k}:{});replay=false;return render()
- }
+ if(action==='new'&&scene==='title')return newStory();
+ if(action==='legacy'&&view==='load'&&/^[1-5]-(auto|[123])$/.test(k))return load(oldRecord(Number(k[0]),k.slice(2)));
  if(action==='resume'||action==='read')return load(read(k||'auto'));
  if(action==='home'||action==='exit')return title();
  if(action==='settings')return settings();
- if(action==='gallery')return shelf?changeVolume(1,0,0,true):gallery();
- if(action==='cg')return modal('artwork',T('原画','Artwork'),'<button class="zoom" data-cmd="gallery"><img src="'+images[k]+'" alt=""></button>');
+ if(action==='gallery')return gallery();
+ if(action==='cg')return artwork(k);
  if(action==='full')return toggleFullscreen();
  if(audioControls.includes(action)){
   if(action==='voice')prefs.voice=!prefs.voice;else sound.toggle(action,gesture);
@@ -1601,9 +1735,9 @@ function execute(name,gesture){
  if(action==='save'&&!replay)return slots(true);
  if(action==='write'&&read(k))return modal('overwrite',T('覆盖存档 ','Overwrite slot ')+k+'?',button('confirm:'+k,'save','确认覆盖','Overwrite','class="primary"')+button('save','back','取消','Cancel'));
  if((action==='confirm'||action==='write')&&!replay){
-  write(k,snapshot());hidePanel();message(temporary?T('暂存于本窗口','Saved for this session'):T('已保存至存档 ','Saved in slot ')+k,'saved');return
+  write(k,compact(snapshot()));hidePanel();message(temporary?T('暂存于本窗口','Saved for this session'):T('已保存至存档 ','Saved in slot ')+k,'saved');return
  }
- if(action==='chapter'&&book.chapters[pos.chapter+1]&&!replay)return transition(book.start(pos.chapter+1,pos.flags));
+ if(action==='chapter')return nextChapter();
  if(scene!=='read')return;
  if(action==='art')return showArt(!artOnly);
  if(action==='history')return historyView();
@@ -1620,10 +1754,10 @@ function execute(name,gesture){
  if(action==='next'){stop();advance()}
 }
 document.addEventListener('click',event=>{
+ if(turning)return;
  const el=event.target.closest('button[data-cmd]');
  const pointer=event.detail||event.pointerType;
  if(pointer&&el?.closest('#actions[data-entering]'))return;
- if(pointer&&view==='destination'&&el?.dataset.cmd.startsWith('destination:')&&performance.now()<destinationReadyAt)return;
  if(el&&!el.disabled){
   // A modal remembers its opener. Remove pointer focus before showModal(),
   // and keep the browser's native focus restoration for keyboard activation.
@@ -1646,8 +1780,12 @@ document.addEventListener('click',event=>{
 });
 panel.addEventListener('cancel',e=>{e.preventDefault();hidePanel()});
 document.addEventListener('keydown',e=>{
- if(e.metaKey||e.ctrlKey||e.altKey||panel.open||scene!=='read'||e.repeat)return;
+ if(turning||e.metaKey||e.ctrlKey||e.altKey||panel.open||e.repeat)return;
  if((e.key===' '||e.key==='Enter')&&document.activeElement.matches('button:focus-visible'))return;
+ if(scene==='end'&&!replay&&book.chapters[pos.chapter+1]&&[' ','Enter','ArrowRight'].includes(e.key)){
+  e.preventDefault();return cmd('chapter',e.isTrusted);
+ }
+ if(scene!=='read')return;
  const key=e.key.toLowerCase();
  const action=artOnly?'art':({' ':'next',enter:'next',arrowright:'next',arrowleft:'back',l:'history',h:'art',escape:'settings'})[key]||
  (page.menu?.options[Number(key)-1]?'pick:'+page.menu.options[Number(key)-1].key:null);
@@ -1666,4 +1804,6 @@ document.addEventListener('visibilitychange',()=>{
  if(document.hidden){stop();pauseHold()}else resumeHold();
  voice.sync();sound.sync();
 });
-startVolume();
+$('loading').addEventListener('cancel',e=>e.preventDefault());
+pref();drawTitle();
+restoreLibrary().finally(()=>{if(scene==='title'&&!turning)sound.title()});

@@ -1,19 +1,14 @@
 <!doctype html>
-<html lang="zh-CN">
-<head>
+<html lang="zh-CN"><head>
 <meta charset="utf-8">
-<title>白鲸记 · MOBY DICK</title>
-<meta name="description" content="白鲸记 · MOBY DICK　选择作品 / Choose a volume">
+<title>白鲸记·初雪之约</title>
+<meta name="description" content="白鲸记·初雪之约 / Moby Dick · A Winter Promise">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#effaff">
+<meta name="game-build" content="NAV-1.0 0de620439eb8cd5097ffee8520e33d8cf87ee2c91f179263c84852f5fb293d77">
 <link rel="icon" href="./assets/image/988382dcdf7738ffec56659a.svg">
-<link rel="preload" as="image" href="./assets/preview/16c27a21042e62530ef3e5e0.webp">
-<link rel="preload" as="image" href="./assets/preview/1377262f10443ad003c0f985.webp">
-<link rel="preload" as="image" href="./assets/preview/50d5728c8161b3298d3e3ef4.webp">
-<link rel="preload" as="image" href="./assets/preview/1c65219427fc8c707b954fce.webp">
-<link rel="preload" as="image" href="./assets/preview/20b4e15f9467831663eb653c.webp">
-<link rel="preload" as="image" href="./assets/preview/8001b2841b7a161b23dab3c3.webp">
-<link rel="preload" as="script" href="./assets/runtime/58113a743324342fd319435b.js">
+<link rel="preload" as="image" fetchpriority="high" href="./assets/image/5d7ab2ce1e4700e494ce1fcf.webp">
+<link rel="preload" as="script" href="./assets/runtime/907c6f2ae613e82e26183f40.js">
 <style>*{box-sizing:border-box}
 :root{--ink:#153958;--blue:#176b91;--teal:#087f94;--rule:#abd4e4;--serif:"Songti SC","STSong","Noto Serif CJK SC",Georgia,serif;--text:clamp(19px,1.64vw,31px);--ui:clamp(14px,1.04vw,17px);--side:clamp(16px,6vw,150px)}
 html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#edfaff;color:var(--ink);font:var(--ui)/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif}
@@ -325,7 +320,19 @@ html:lang(en) #app.overlay #actions button{letter-spacing:.01em}
  animation:show .5s ease both;
 }
 
+#panel:has(.prefs) header{flex:none}
+#inside:has(.prefs){min-height:0;overflow-y:auto;scroll-padding-block:12px}
+#prefsHelp{margin:.8em 0 0;color:#36576d;overflow-wrap:anywhere}
+#inside #prefsHelp{line-height:1.55}
 .prefs button{min-width:0;text-align:left;gap:.7em}
+.prefs button strong{flex:none}
+@media(max-width:650px),(orientation:landscape) and (max-height:540px){
+ #panel:has(.prefs){max-height:92dvh}
+ #panel:has(.prefs) header{padding:6px 12px}
+ #inside:has(.prefs){padding:10px 12px max(12px,env(safe-area-inset-bottom))}
+ .prefs{gap:6px}
+ .prefs button{padding-block:6px;min-height:44px}
+}
 .prefs button span{flex:1;overflow-wrap:anywhere}
 .prefs small{display:block;color:#416579;line-height:1.32;margin-top:.15em;font-size:max(12px,.82em)}
 .prefs [role=switch] strong{font-weight:600;color:#3e6074;padding:.2em .62em;background:#dfedf4;border-radius:1em}
@@ -387,181 +394,71 @@ html:lang(en) #app.overlay #actions button{letter-spacing:.01em}
  .bilingual #credits .endButtons{margin-top:10px}
 }
 
-/* Illustrated covers, with the reading order retained on small screens. */
-#app[data-screen=series]{background:radial-gradient(ellipse at 50% 6%,#fff 0%,#f3fcff 36%,#d9f3fa 80%,#c7eaf3)}
-#app[data-screen=series] #splash{display:block;position:absolute;inset:0;overflow:auto;isolation:isolate}
-#app[data-screen=series] #splash::before{content:"";position:absolute;inset:0;z-index:-1;opacity:.25;pointer-events:none;background:var(--rose) no-repeat right -21vmin top -24vmin/78vmin,var(--rose) no-repeat left -27vmin bottom -31vmin/89vmin}
-#app[data-screen=series] #top,#app[data-screen=title] #top:has(.toSeries){position:absolute;inset:0 0 auto;align-items:center;border:none;background:none;padding-top:max(12px,env(safe-area-inset-top))}
-#app[data-screen=series] #top button,#app #top .toSeries{border-radius:24px;color:#0f5672;background:#f8feffed;box-shadow:0 3px 14px #10506a17;border-color:#fff}
-#app #top .toSeries span{display:block}
-.shelf{width:min(92vw,205dvh,1590px);min-height:100%;margin:auto;display:flex;flex-direction:column;justify-content:center;gap:clamp(15px,3.9dvh,52px);padding:clamp(22px,3.8dvh,60px) 0 max(16px,env(safe-area-inset-bottom))}
-.masthead h1{display:grid;justify-items:center;margin:0;gap:clamp(1px,.65dvh,9px)}
-.masthead img{display:block;width:clamp(178px,min(24vw,36dvh),410px)}
-.masthead span{display:flex;align-items:center;gap:1em;padding-left:.51em;letter-spacing:.51em;font:500 clamp(12px,1.55dvh,21px)/1.35 Georgia,serif;color:#23567c}
-.masthead span::before,.masthead span::after,.chooseHint::before,.chooseHint::after{content:"";width:4.8em;height:1px;background:linear-gradient(90deg,transparent,#60aabd)}
-.masthead span::after,.chooseHint::after{transform:scaleX(-1)}
-.diptych{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,2.05vw,46px)}
-.diptych button.volume{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:0;overflow:hidden;min-width:0;text-align:left;border:3px solid white;border-radius:8px 30px;background:#fbfeff;color:#113d59;box-shadow:0 12px 35px #18628226,0 2px 6px #15568014;transition:transform .36s ease,box-shadow .36s ease}
-.volume .front{display:block;position:relative;flex:none;width:100%;isolation:isolate;overflow:hidden;aspect-ratio:1.72;background:#16607c;color:white}
-.volume .front::before,.volume .front::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(0deg,#041635dc 0%,#051b4163 27%,transparent 55%),radial-gradient(ellipse at left bottom,#052340a3,transparent 65%)}
-.volume .front::after{inset:8px 8px -1px;border:1px solid #ffffff79;border-bottom:0;border-radius:2px 21px 0 0;background:none}
-.front img{display:block;position:absolute;inset:0;z-index:-1;width:100%;height:100%;object-fit:cover;object-position:63% 38%;transition:transform .7s ease}
-.partMark,.bookName{position:absolute;left:5.5%}
-.partMark{top:8%;display:flex;align-items:center;gap:.75em;padding:.33em 1em;background:#082f51c9;border:1px solid #e9ffff8c;border-radius:2px 14px;color:#fff;font:500 clamp(12px,.98vw,18px)/1.5 var(--serif);letter-spacing:.12em}
-.partMark i{width:1px;height:1em;background:#ffe7b6aa}
-.partMark [lang=en]{font-family:Georgia,serif;text-transform:uppercase;color:#ffeab7}
-.bookName{bottom:7%;display:grid;gap:.2em;text-shadow:0 2px 9px #031d38}
-.bookName strong{font:600 clamp(28px,min(3.4vw,6.4dvh),67px)/1.23 var(--serif);letter-spacing:.12em}
-.bookName em{font:italic 500 clamp(17px,1.55vw,30px)/1.3 Georgia,serif;letter-spacing:.025em;color:#edfbff}
-.contents{display:flex;flex:1;align-items:center;justify-content:space-between;gap:8px;padding:clamp(10px,1.9dvh,24px) 5%;font:500 clamp(13px,1.02vw,19px)/1.45 var(--serif);min-height:4.5em;letter-spacing:.045em}
-.contents:lang(en){font-family:Georgia,serif;letter-spacing:0}
-.contents>span:first-child{text-wrap:balance}
-.openVolume{display:grid;place-items:center;flex:none;border-radius:50%;width:2.2em;height:2.2em;background:#e0f4f8;transition:background .25s}
-.chooseHint{color:#275f78;display:flex;align-items:center;justify-content:center;font:500 clamp(14px,1.1vw,20px)/1.5 var(--serif);gap:.7em;letter-spacing:.1em}
-.chooseHint:lang(en){letter-spacing:.03em}
-.chooseHint svg{color:#22809e}
-.diptych button.volume:focus-visible{outline:3px solid #07779c;outline-offset:4px}
-@media(hover:hover){
- .diptych button.volume:hover{transform:translateY(-5px);box-shadow:0 16px 40px #10547a37}
- .volume:hover img{transform:scale(1.034)}
- .volume:hover .openVolume{background:#116f93}
- .volume:hover .openVolume svg{color:white}
-}
-.rememberStop{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:1.5em}
-.rememberStop img{width:100%;border-radius:6px}
-.rememberStop button{border:1px solid #acd9e5}
-@media(max-width:540px){
- .rememberStop{grid-template-columns:1fr;gap:0}
- .rememberStop img{max-height:24dvh;object-fit:contain}
-}
-.destinations{display:grid;gap:10px}
-.destinations .stopChoice{border-color:#9cccdc;text-align:left;padding:6px 12px 6px 6px;gap:1em}
-.stopChoice img{display:block;width:clamp(68px,16vw,122px);aspect-ratio:1.72;object-fit:cover;border-radius:4px}
-.stopChoice>span{flex:1;min-width:0;font:600 1.16em var(--serif)}
-.stopChoice small{display:block;color:#306782;font:400 .82em/1.45 var(--serif)}
-.stopChoice.suggested{border-color:#25839e;background:#e0f8fb}
-.stopChoice b{color:#0c6275;font-size:.87em;font-weight:600}
+.summerWord{font:500 clamp(22px,3vw,52px)/1.75 var(--serif);letter-spacing:.12em;padding:0 9vw;text-wrap:balance;animation:show .5s both}
+.summerWord:lang(en){letter-spacing:.02em}
+#app[data-act="2"][data-screen=end] #credits{align-items:safe center;background:radial-gradient(ellipse at 50% 5%,#266781,#0b334a 56%,#041428)}
+.summerResults{width:min(96vw,1040px);padding-block:max(68px,9vh) 24px}
+.summerResults .seal{color:#bdeff0}
+.summerResults h2{font:500 clamp(24px,3.2vw,46px)/1.3 var(--serif);letter-spacing:.09em}
+.summerResults h2:lang(en){letter-spacing:.015em}
+.summerResults dl{display:grid;grid-template-columns:1fr 1fr;gap:1.25em 2.4em;text-align:left;margin:2.15em auto;line-height:1.5;font-size:clamp(16px,1.36vw,22px)}
+.summerResults dl>div{border-top:1px solid #84bdc87a;padding:.65em 0}
+.summerResults dt{font-size:.86em;letter-spacing:.04em;color:#a9dae3;margin-bottom:.4em}
+.summerResults dd{margin:0}
+.large .summerResults dl{font-size:clamp(19px,1.56vw,25px)}
 @media(orientation:portrait){
- .shelf{width:min(91vw,68dvh,670px);padding-top:calc(max(12px,env(safe-area-inset-top)) + 46px);gap:clamp(12px,2dvh,26px)}
- .masthead img{width:clamp(120px,22dvh,270px)}
- .diptych{grid-template-columns:1fr;gap:clamp(12px,1.8dvh,20px)}
- .volume .front{aspect-ratio:1.86}
- .bookName strong{font-size:clamp(25px,7.6vw,46px)}
- .bookName em{font-size:clamp(15px,4.2vw,23px)}
- .contents{min-height:3.55em;padding-block:8px}
- .partMark{top:9%}
- .chooseHint{font-size:13px}
- .chooseHint::before,.chooseHint::after{width:2em}
+ .summerResults dl{grid-template-columns:1fr;gap:.35em;margin-block:1em}
+ .summerResults .endButtons{margin-top:1.4em}
 }
-@media(max-width:500px){
- .destinations .stopChoice{gap:.55em;padding-right:6px}
- .stopChoice b{max-width:3.5em;text-align:center}
- .contents{letter-spacing:0}
- .contents .openVolume{width:1.8em;height:1.8em}
+@media(orientation:landscape) and (max-height:540px){
+ .summerResults dl{margin-block:.7em;gap:.5em 1em}
+ .summerResults{padding-top:48px}
 }
-@media(max-width:365px){
- .volume .contents{font-size:12px;padding-inline:4%}
- .stopChoice img{width:53px}
+/* D01.46 shows the full illustration, free of overlays or a second dissolve. */
+#app[data-screen=pause][data-hold=fourthBoat] #credits{display:none}
+#app[data-screen=pause][data-hold=fourthBoat] #picture{
+ display:block;position:absolute;inset:0;overflow:hidden;isolation:isolate;background:#030812
 }
-@media(orientation:landscape) and (max-height:580px){
- .shelf{width:min(91vw,204dvh);gap:10px;padding-block:10px}
- .masthead img{width:clamp(96px,25dvh,148px)}
- .masthead span{font-size:10px;letter-spacing:.33em}
- .masthead span::before,.masthead span::after{width:2em}
- .volume .front{aspect-ratio:1.84}
- .partMark{font-size:11px;padding:.18em .7em}
- .contents{padding:5px 4%;font-size:12px;min-height:3.45em;letter-spacing:0}
- .bookName{gap:0}.bookName strong{font-size:24px}.bookName em{font-size:15px}
- .chooseHint{display:none}
- #app[data-screen=series] #top{padding-top:6px}
-}
-@media(prefers-reduced-motion:reduce){.diptych button.volume:hover,.volume:hover img{transform:none}}
+#picture #stage img.summerCut.visible{opacity:1;transition:none;animation:none}
 
-/* Three equal covers, with the same order in the single-column shelf. */
-.priorStops{display:flex;flex-wrap:wrap;gap:8px;margin-top:1em}
-.priorStops button{flex:1 auto;border:1px solid #91c7d6;color:#195875;font-size:.91em}
-#app[data-screen=series] #splash{scroll-padding-block:64px 24px;overscroll-behavior:contain}
-.shelf:has(.trilogy){width:min(94vw,230dvh,1790px)}
-.trilogy{gap:clamp(12px,1.55vw,32px)}
-.trilogy .front{aspect-ratio:16/9}
-.trilogy .bookName{width:89%;gap:.05em}
-.trilogy .bookName strong{font-size:clamp(23px,min(2.7vw,6dvh),54px)}
-.trilogy .bookName em{font-size:clamp(14px,1.45vw,25px)}
-.trilogy .contents{min-height:5.2em;padding:1em 5%;font-size:clamp(13px,1vw,18px)}
-.trilogy .volume:nth-child(3) .front img{object-position:50% 47%}
-@media(orientation:landscape){
- .diptych.trilogy{grid-template-columns:repeat(3,minmax(0,1fr))}
-}
-@media(orientation:landscape) and (max-width:970px){
- .trilogy{gap:8px}
- .trilogy button.volume{border-width:2px;border-radius:7px 18px}
- .trilogy .front::after{inset:4px 4px -1px;border-radius:3px 14px 0 0}
- .trilogy .partMark{top:8%;font-size:clamp(10px,1.45vw,13px);padding:.1em .55em;gap:.5em}
- .trilogy .bookName strong{font-size:clamp(17px,2.85vw,27px)}
- .trilogy .bookName em{font-size:clamp(11px,1.7vw,15px);letter-spacing:0}
- .trilogy .contents{font-size:clamp(11px,1.54vw,13px);gap:2px;min-height:4.3em;padding:.55em 5%;letter-spacing:0}
- .trilogy .openVolume{display:none}
- .shelf:has(.trilogy){width:min(96vw,255dvh);padding-inline:max(0px,env(safe-area-inset-left),env(safe-area-inset-right))}
-}
+.ropeEnd{font:500 clamp(23px,3vw,52px)/1.82 var(--serif);text-align:center;letter-spacing:.1em;padding-inline:8vw;text-wrap:balance;animation:show .56s ease both}
+.ropeEnd:lang(en){letter-spacing:.015em}
+#app:is([data-act="3"],[data-act="4"],[data-act="5"])[data-screen=end] #credits{background:radial-gradient(ellipse at 48% 0,#26587a,#0d2549 51%,#050e27);place-items:safe center}
+.ropeLog{width:min(94vw,1040px);padding-block:max(68px,9vh) 24px}
+.ropeLog .seal{color:#99dce5}
+.ropeLog h2{font:500 clamp(22px,3.15vw,48px)/1.32 var(--serif);letter-spacing:.085em;margin:.5em 0;text-wrap:balance}
+.ropeLog h2:lang(en){letter-spacing:.01em}
+.ropeLog .stopLine{color:#c6e7ee;font:500 clamp(14px,1.15vw,19px)/1.55 var(--serif)}
+.ropeLog dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.15em 2.2em;text-align:left;margin:2em auto;line-height:1.55;font-size:clamp(16px,1.35vw,25px)}
+.ropeLog dl>div{border-top:1px solid #91c8df66;padding:.68em 0}
+.ropeLog dt{font-size:.88em;letter-spacing:.05em;color:#9bd9e5;margin-bottom:.4em}
+.ropeLog dd{margin:0}
+.large .ropeLog dl{font-size:clamp(19px,1.56vw,25px)}
 @media(orientation:portrait){
- .shelf:has(.trilogy){width:min(91vw,50dvh,640px);gap:clamp(10px,1.4dvh,22px);padding-top:calc(50px + env(safe-area-inset-top))}
- .shelf:has(.trilogy) .masthead img{width:clamp(115px,17dvh,220px)}
- .shelf:has(.trilogy) .masthead span{font-size:clamp(10px,1.24dvh,14px)}
- .trilogy .front{aspect-ratio:1.91}
- .trilogy .contents{min-height:3.2em;padding:6px 4.5%;font-size:clamp(12px,1.54dvh,17px)}
- .trilogy .bookName strong{font-size:clamp(23px,3.3dvh,40px)}
- .trilogy .bookName em{font-size:clamp(14px,1.92dvh,21px)}
- .trilogy+.chooseHint{display:none}
+ .ropeLog dl{grid-template-columns:1fr;gap:.3em;margin-block:1.2em}
+ .ropeLog .endButtons{margin-top:1.4em}
 }
-@media(orientation:landscape) and (max-width:660px){
- .shelf:has(.trilogy){padding-top:47px}
- .shelf:has(.trilogy) .masthead span{display:none}
- #app[data-screen=series] #top button{min-width:30px;padding:4px 6px;font-size:12px}
+@media(orientation:landscape) and (max-height:540px){
+ .ropeLog{padding-top:48px}
+ .ropeLog .seal{display:none}
+ .ropeLog dl{margin-block:.6em;gap:.4em 1.2em}
 }
+@media(prefers-reduced-motion:reduce){.ropeEnd{animation:none}}
+#app[data-screen=pause][data-hold=ropeBeat] #credits{display:none}
+#app[data-screen=pause][data-hold=ropeBeat] #picture{display:block;position:absolute;inset:0;isolation:isolate;overflow:hidden;background:#030812}
+#app[data-hold=ropeTitle] #credits .ropeEnd{display:block;width:100%;height:100%;padding:8vh 8vw;background:transparent;color:#fff8dc;box-shadow:none;border:0;border-radius:0;font:500 clamp(22px,3vw,52px)/1.75 var(--serif);text-align:center;white-space:normal}
+#app[data-hold=ropeTitle] .ropeEnd:focus-visible{outline-offset:-6px}
 
-/* Three covers in reading order, two centered beneath. On phones the
-   scroll belongs to the shelf, not the whole document. */
-#app[data-screen=series] #splash{inset:max(51px,calc(45px + env(safe-area-inset-top))) 0 0;scroll-padding:12px 0 22px}
-.shelf:has(.five){width:min(94vw,157dvh,1536px);padding:6px max(0px,env(safe-area-inset-left),env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom));gap:clamp(10px,1.8dvh,24px)}
-.shelf:has(.five) .masthead img{width:clamp(120px,22dvh,250px)}
-.shelf:has(.five) .masthead span{font-size:clamp(10px,1.32dvh,16px)}
-.five{grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(12px,1.7dvh,25px)}
-.five button.volume{grid-column:span 2;border:2px solid #fff;border-radius:7px 23px;box-shadow:0 6px 20px #17587724}
-.five button.volume:nth-child(4){grid-column:2/span 2}
-.five .front{aspect-ratio:16/9}
-.five .front img{object-position:50% 48%}
-.five .front::before{background:linear-gradient(0deg,#021732e6,transparent 56%),radial-gradient(ellipse at left bottom,#012448af,transparent 70%)}
-.five .front::after{inset:6px 6px -1px;border-radius:3px 16px 0 0}
-.five .bookName{width:89%;gap:0}
-.five .bookName strong{font-size:clamp(21px,min(2.45vw,3.95dvh),44px)}
-.five .bookName em{font-size:clamp(14px,min(1.38vw,2.25dvh),23px);color:#fff5da}
-.five .contents{font-size:clamp(12px,min(1.18vw,1.8dvh),17px);padding:6px 4.5%;min-height:3.85em;line-height:1.35;letter-spacing:.01em}
-.five .partMark{font-size:clamp(11px,min(1.09vw,1.7dvh),17px);padding:.17em .68em}
-.five+.chooseHint{font-size:clamp(12px,1.8dvh,18px)}
-@media(max-height:760px){.five+.chooseHint{display:none}}
-@media(max-width:1000px),(max-height:630px){
- .shelf:has(.five){width:min(95vw,960px)}
- .five .openVolume{display:none}
- .five .partMark{font-size:11px}
- .five .bookName em{font-size:clamp(12px,1.6vw,16px)}
- .five .contents{padding:6px 4%;letter-spacing:0}
-}
-@media(max-width:790px){
- .five{grid-template-columns:repeat(4,minmax(0,1fr))}
- .five button.volume:nth-child(4){grid-column:span 2}
- .five button.volume:last-child{grid-column:2/span 2}
- .five .bookName em{font-size:14px}
-}
-@media(max-width:550px){
- .shelf:has(.five){width:min(91vw,435px);gap:16px;padding-top:14px}
- .shelf:has(.five) .masthead img{width:min(48vw,186px)}
- .five{display:flex;flex-direction:column;gap:15px}
- .five .bookName strong{font-size:clamp(24px,7vw,32px)}
- .five .bookName em{font-size:clamp(15px,4vw,20px)}
- .five .contents{font-size:13px}
- .five .openVolume{display:grid}
- .five .partMark{font-size:12px}
-}
+
+#loading{border:1px solid #caedf6;background:#effbfffa;border-radius:4px 28px;padding:1.2em 2.6em;box-shadow:0 10px 45px #0a254745;color:#16516c;width:max-content;height:auto;font:600 18px/1.6 var(--serif)}
+#loading::backdrop{background:#071f3f52}
+#loading span{letter-spacing:.1em}
+.gallery button>svg{display:block;margin:1.3em auto .45em}
+.gallery button>span{display:block;padding:.5em}
+.titleBox{padding-top:max(58px,5vh);margin-block:auto}.titleBox .subtitle{font-size:clamp(19px,2.15vw,36px);margin:.4em 0 1.2em;letter-spacing:.2em}
+.titleBox .subtitle:lang(en){font:italic clamp(19px,2.15vw,36px)/1.4 Georgia,serif;letter-spacing:.02em}
+@media(orientation:portrait){.titleBox{margin-block:auto 0}.titleBox .subtitle{margin:.22em auto .8em}}
+@media(orientation:landscape) and (max-height:540px){.titleBox{padding:18px 2vw}.titleBox .subtitle{font-size:17px;margin:0 0 .42em}.titleBox img{height:21dvh}}
 </style></head><body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
  <defs>
@@ -592,7 +489,7 @@ html:lang(en) #app.overlay #actions button{letter-spacing:.01em}
   </filter>
  </defs>
 </svg>
-<main id="app" data-screen="series">
+<main id="app" data-screen="title">
  <div id="splash"></div>
  <header id="top"></header>
  <section id="picture" aria-label="CG"><div id="stage"></div><div id="cast" aria-hidden="true"></div><div id="paper"></div></section>
@@ -603,12 +500,17 @@ html:lang(en) #app.overlay #actions button{letter-spacing:.01em}
 <dialog id="panel" aria-labelledby="paneltitle"></dialog>
 <div role="status" id="toast"></div>
 <audio id="music" loop preload="none"></audio>
+<dialog id="loading" aria-live="polite"><span></span></dialog>
 <script>
-'use strict';
-const content={"series":true,"trilogy":true,"volume":1,"parts":[],"portraitPages":{},"score":{"tracks":{"M01":{"name":"初雪之约","loop":true}},"cues":{"TITLE":{"track":"M01","fade_ms":900,"volume":0.19}}}};
-const images={"cover":"./assets/preview/1377262f10443ad003c0f985.webp","cover2":"./assets/preview/50d5728c8161b3298d3e3ef4.webp","cover3":"./assets/preview/1c65219427fc8c707b954fce.webp","cover4":"./assets/preview/20b4e15f9467831663eb653c.webp","cover5":"./assets/preview/8001b2841b7a161b23dab3c3.webp","logo":"./assets/preview/16c27a21042e62530ef3e5e0.webp","rose":"./assets/image/988382dcdf7738ffec56659a.svg","M01":"./assets/music/dfc941199f3be939a678aa46.mp3"};
-const voiceClips={};
-const effectClips={"pages":{},"clips":{}};
-const shelf=true,stops={};
+"use strict";
+const gameName=["白鲸记·初雪之约","Moby Dick · A Winter Promise"];
+const chapterNames=[["序章","Prologue"],["第一章","Chapter I"],["第二章","Chapter II"],["第三章","Chapter III"],["第四章","Chapter IV"],["第五章","Chapter V"],["第六章","Chapter VI"],["第七章","Chapter VII"],["第八章","Chapter VIII"],["第九章","Chapter IX"],["终章","Finale"]];
+const names=[["初雪之约","A Winter Promise"],["裴廓德号","The Pequod"],["象牙船长","The Ivory Captain"],["海上的日子","Days at Sea"],["第一次捕鲸","The First Hunt"],["月下的幽灵","The Spirit-Spout"],["同一根绳","The Monkey-Rope"],["魁魁格的棺材","Queequeg’s Coffin"],["暴风雨","The Tempest"],["最后的三天","The Last Three Days"],["只有我逃脱","I Only Am Escaped"]];
+const keys=["prologue_complete","chapter1_complete","part1_complete","chapter3_complete","part2_complete","chapter5_complete","part3_complete","chapter7_complete","part4_complete","chapter9_complete","part5_complete"];
+const buildID="0de620439eb8cd5097ffee8520e33d8cf87ee2c91f179263c84852f5fb293d77";
+const storyPath="./assets/runtime/1fa79d24a97c7be15ef67916.json";
+const jacket={"cover":"./assets/image/5d7ab2ce1e4700e494ce1fcf.webp","logo":"./assets/image/6b2eec6859db97c0c206a18c.webp","M01":"./assets/music/dfc941199f3be939a678aa46.mp3","rose":"./assets/image/988382dcdf7738ffec56659a.svg"};
+const logoSmall="./assets/preview/b97bcaaaaa31f2b186d6892e.webp";
+const content={"cg":["e1","CG05","CG05B","CG07","CG10","e2","CGA01","CGA04","CGB03","CGB05","CGB07","e6","e7","CGC01","CGC02","CGC03","CGC04","CGD01","CGD02","CGD03","CGD04","CGD05","CGE01","CGE02","CGE03","CGE04","CGE05","CGE06","CGE07","CGF01","CGF02","CGF03","CGF04","CGF05","CGF06","CGF07","CGF08","CGF09","CGG01","CGG02","CGG03","CGG04","CGG05","CGG06","CGH01","CGH02","CGH03","CGH04","CGH05","CGH06","CGI01","CGI02","CGI03","CGI04","CGI05","CGI06","CGJ01","CGJ02","CGJ03","CGJ04","CGJ05","CGJ06"],"score":{"cues":{"TITLE":{"track":"M01","fade_ms":900,"volume":0.19}},"tracks":{"M01":{"name":"初雪之约","loop":true}}}};
 </script>
-<script src="./assets/runtime/58113a743324342fd319435b.js"></script></body></html>
+<script src="./assets/runtime/907c6f2ae613e82e26183f40.js"></script></body></html>
